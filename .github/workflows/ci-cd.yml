@@ -1,0 +1,38 @@
+name: Java CI
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: mvn verify
+        run: mvn -B clean verify
+
+      - name: upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: reports
+          path: |
+            target/surefire-reports/
+            target/checkstyle-result.xml
+          if-no-files-found: ignore
+
+      - name: upload JAR
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: jar
+          path: target/*.jar
+          if-no-files-found: error
