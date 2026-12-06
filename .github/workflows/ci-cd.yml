@@ -36,3 +36,11 @@ jobs:
           name: jar
           path: target/*.jar
           if-no-files-found: error
+
+  docker:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout
+      - name: Build image
+        run: docker build -t gitactionhw:ci
