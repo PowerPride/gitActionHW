@@ -67,5 +67,5 @@ jobs:
         env:
           IMAGE: ghcr.io/powerpride/gitactionhw:sha-${{github.sha}}
         run: |
-          docker tag gitactiomhw:ci "$IMAGE"
+          docker tag gitactionhw:ci "$IMAGE"
           docker push "$IMAGE"
