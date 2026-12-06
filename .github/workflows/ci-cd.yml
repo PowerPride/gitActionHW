@@ -43,4 +43,4 @@ jobs:
     steps:
       - uses: actions/checkout
       - name: Build image
-        run: docker build -t gitactionhw:ci
+        run: docker build -t gitactionhw:ci .
