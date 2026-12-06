@@ -44,3 +44,9 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - name: Build image
         run: docker build -t gitactionhw:ci .
+
+      - name: check image
+        run: |
+          output=$(printF 'help\nexit\n' |docker run --rm -i gitactionhw:ci)
+          printf '%s\n' "$output"
+          grep -Fq 'Данные сохранены' <<< "$output"
