@@ -47,6 +47,6 @@ jobs:
 
       - name: check image
         run: |
-          output=$(printF 'help\nexit\n' |docker run --rm -i gitactionhw:ci)
-          printF '%s\n' "$output"
+          output=$(printf 'help\nexit\n' |docker run --rm -i gitactionhw:ci)
+          printf '%s\n' "$output"
           grep -Fq 'Данные сохранены' <<< "$output"
