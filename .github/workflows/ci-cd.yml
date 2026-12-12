@@ -52,12 +52,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Run Semgrep Security Scan
-        uses: returntocorp/semgrep-action@v1
-        with:
-          config: p/ci
+        run: pipx run semgrep==1.189.0 -c p/ci --error src
 
   docker:
     needs: [verify, sast-analysis]
