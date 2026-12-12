@@ -57,8 +57,23 @@ jobs:
       - name: Run Semgrep Security Scan
         run: pipx run semgrep==1.189.0 -c p/ci --error src
 
+  gitleaks-scan:
+    name: Gitleaks Secrets Detection
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks Security Scanner
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   docker:
-    needs: [verify, sast-analysis]
+    needs: [verify, sast-analysis, gitleaks-scan]
     runs-on: ubuntu-latest
     permissions:
       contents: read
