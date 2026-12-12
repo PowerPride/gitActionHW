@@ -20,6 +20,15 @@ jobs:
       - name: mvn verify
         run: mvn -B clean verify
 
+      - name: Run Trivy Vulnerability Scanner (FS Mode)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          severity: 'HIGH,CRITICAL'
+          exit-code: '1'
+
       - name: upload report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7.0.2
@@ -37,8 +46,21 @@ jobs:
           path: target/*.jar
           if-no-files-found: error
 
+
+  sast-analysis:
+    name: SAST Static Code Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep Security Scan
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: p/ci
+
   docker:
-    needs: verify
+    needs: [verify, sast-analysis]
     runs-on: ubuntu-latest
     permissions:
       contents: read
