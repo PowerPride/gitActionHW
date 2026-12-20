@@ -1,0 +1,12 @@
+---
+- name: Развертывание java приложения
+  hosts: webservers
+  tasks:
+    - name: запуск докер контейнера
+      community.docker.docker_container:
+        name: gitactionhw
+        image: "ghcr.io/powerpride/gitactionhw:{{ tag }}"
+        state: started
+        interactive: true
+        volumes:
+          - finance_data:/app/data
