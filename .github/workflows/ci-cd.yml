@@ -20,6 +20,15 @@ jobs:
       - name: mvn verify
         run: mvn -B clean verify
 
+      - name: Run Trivy Vulnerability Scanner (FS Mode)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          severity: 'HIGH,CRITICAL'
+          exit-code: '1'
+
       - name: upload report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7.0.2
@@ -37,8 +46,34 @@ jobs:
           path: target/*.jar
           if-no-files-found: error
 
+
+  sast-analysis:
+    name: SAST Static Code Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v7.0.1
+
+      - name: Run Semgrep Security Scan
+        run: pipx run semgrep==1.189.0 -c p/ci --error src
+
+  gitleaks-scan:
+    name: Gitleaks Secrets Detection
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks Security Scanner
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   docker:
-    needs: verify
+    needs: [verify, sast-analysis, gitleaks-scan]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -69,3 +104,65 @@ jobs:
         run: |
           docker tag gitactionhw:ci "$IMAGE"
           docker push "$IMAGE"
+
+  deploy:
+    needs: docker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: wsl
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+
+    env:
+      SERVER_HOST: ${{ secrets.SERVER_HOST }}
+      SERVER_USER: ${{ secrets.SERVER_USER }}
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: tailscale plug
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:ci
+          ping: ${{ secrets.SERVER_HOST }}
+
+      - name: config SSH
+        env:
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          HOST_KEY: ${{ secrets.SSH_HOST_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          umask 077
+          printf '%s\n' "$KEY" | tr -d '\r' > ~/.ssh/id_ed25519
+          printf '%s %s\n' "$SERVER_HOST" "$HOST_KEY" | tr -d '\r' > ~/.ssh/known_hosts
+          
+      - name: login ghcr
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: pull img WSL
+        run: docker -H "ssh://$SERVER_USER@$SERVER_HOST" pull "ghcr.io/powerpride/gitactionhw:sha-$GITHUB_SHA"
+
+      - name: deploy
+        run: |
+          ansible-galaxy collection install community.docker
+          ansible-playbook -i ansible/inventory.ini ansible/site.yml -e "tag=sha-$GITHUB_SHA"
+
+      - name: check idempotence
+        shell: bash
+        run: |
+          ansible-playbook -i ansible/inventory.ini ansible/site.yml -e "tag=sha-$GITHUB_SHA" | tee recap.log
+          grep -F 'changed=0' recap.log
+
+      - name: check app
+        run: |
+          export DOCKER_HOST="ssh://$SERVER_USER@$SERVER_HOST"
+          test "$(docker inspect -f '{{.State.Running}}' gitactionhw)" = true
+          docker logs gitactionhw | grep -F 'Личные финансы, введи help'
